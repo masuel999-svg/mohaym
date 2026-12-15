@@ -1,0 +1,1772 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>صياد الكلمات 3D - السفر والثقب الأسود</title>
+  <!-- خط القاهرة العربي العصري -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+  <!-- مكتبة Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- مكتبة Three.js للرسومات ثلاثية الأبعاد -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Cairo', sans-serif;
+      background: #0ea5e9;
+    }
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      cursor: grab;
+    }
+    #game-canvas:active {
+      cursor: grabbing;
+    }
+    .en-text {
+      font-family: 'Poppins', sans-serif;
+      direction: ltr;
+    }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+    }
+    .glass-dark {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    @keyframes floatBob {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: floatBob 2.6s ease-in-out infinite;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.82); opacity: 0; }
+      70% { transform: scale(1.04); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .modal-pop {
+      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes coinFly {
+      0% { transform: translateY(0) scale(0.8); opacity: 1; }
+      100% { transform: translateY(-90px) scale(1.25); opacity: 0; }
+    }
+    .floating-reward {
+      animation: coinFly 1.35s ease-out forwards;
+    }
+    /* شريط تمرير مخصص */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(14, 165, 233, 0.5);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- حاوية المشهد ثلاثي الأبعاد -->
+  <div id="game-canvas"></div>
+
+  <!-- طبقة واجهة المستخدم العلوية (HUD) -->
+  <div class="fixed top-0 left-0 right-0 z-20 p-3 md:p-4 pointer-events-none flex flex-col gap-2">
+    <div class="max-w-6xl mx-auto w-full flex flex-wrap items-center justify-between gap-2">
+      
+      <!-- الحصالة والرصيد + عداد الأسماك -->
+      <div class="flex items-center gap-2 sm:gap-3 pointer-events-auto">
+        <!-- الحصالة -->
+        <div id="piggy-card" class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5 transition-transform duration-200">
+          <div class="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center text-2xl shadow-inner border border-amber-300">
+            🐷
+          </div>
+          <div>
+            <div class="text-[11px] font-bold text-slate-500 leading-tight">الحصالة</div>
+            <div class="text-lg sm:text-xl font-black text-amber-600 leading-tight flex items-center gap-1">
+              <span id="coin-balance">0</span>
+              <span class="text-sm font-extrabold">$</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- عداد الأسماك -->
+        <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-xl bg-sky-100 flex items-center justify-center text-2xl shadow-inner border border-sky-300">
+            🐟
+          </div>
+          <div>
+            <div class="text-[11px] font-bold text-slate-500 leading-tight">الأسماك</div>
+            <div class="text-lg sm:text-xl font-black text-sky-700 leading-tight">
+              <span id="fish-count">0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- شريط التقدم نحو السمكة العملاقة (50$) -->
+      <div class="glass-panel rounded-2xl px-4 py-2 flex-1 min-w-[210px] max-w-md pointer-events-auto order-3 md:order-2">
+        <div class="flex items-center justify-between text-xs font-extrabold mb-1">
+          <span id="boss-status-text" class="text-slate-700">السمكة العملاقة القادمة (50$)</span>
+          <span id="boss-progress-label" class="text-amber-600">0 / 4 سمكات</span>
+        </div>
+        <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden p-0.5 shadow-inner">
+          <div id="boss-progress-bar" class="h-full rounded-full bg-gradient-to-l from-amber-400 via-orange-500 to-rose-500 transition-all duration-500" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- أزرار المتجر، نص الدرس، والصوت -->
+      <div class="flex items-center gap-2 pointer-events-auto order-2 md:order-3">
+        <button id="btn-open-shop" class="bg-gradient-to-b from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 active:scale-95 text-slate-900 font-extrabold px-3.5 py-2.5 rounded-2xl shadow-lg border-b-4 border-amber-700 flex items-center gap-2 transition cursor-pointer text-sm sm:text-base">
+          <span>🎣</span>
+          <span>متجر الصنارات</span>
+        </button>
+
+        <button id="btn-open-passage" class="glass-panel hover:bg-white active:scale-95 text-slate-800 font-bold px-3 py-2.5 rounded-2xl flex items-center gap-1.5 transition cursor-pointer text-sm" title="اقرأ نص الدرس">
+          <span>📖</span>
+          <span class="hidden sm:inline">نص الدرس</span>
+        </button>
+
+        <button id="btn-toggle-sound" class="glass-panel hover:bg-white active:scale-95 text-slate-800 font-bold w-11 h-11 rounded-2xl flex items-center justify-center transition cursor-pointer text-lg" title="تشغيل/كتم الصوت">
+          🔊
+        </button>
+      </div>
+    </div>
+
+    <!-- شارة الصنارة الحالية -->
+    <div class="max-w-6xl mx-auto w-full flex justify-start">
+      <div class="glass-dark text-white text-xs font-bold px-3 py-1 rounded-full inline-flex items-center gap-2 pointer-events-auto">
+        <span>الصنارة الحالية:</span>
+        <span id="current-rod-name" class="text-amber-300">الصنارة الخشبية البسيطة</span>
+        <span id="current-rod-bonus" class="bg-emerald-500/30 text-emerald-200 px-2 py-0.5 rounded-full hidden">+0$ إضافي</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- إشعارات عائمة داخل الشاشة -->
+  <div id="toast-container" class="fixed top-28 left-1/2 -translate-x-1/2 z-40 pointer-events-none flex flex-col items-center gap-2 w-full max-w-md px-4"></div>
+
+  <!-- زر الصيد الرئيسي في الأسفل -->
+  <div class="fixed bottom-5 left-0 right-0 z-20 flex flex-col items-center justify-center px-4 pointer-events-none">
+    <div id="boss-alert-banner" class="hidden mb-2 bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-slate-950 font-black px-5 py-1.5 rounded-full shadow-xl border-2 border-white animate-bounce text-sm sm:text-base">
+      👑 ظهرت السمكة العملاقة الذهبية! اصطدها لتربح 50$!
+    </div>
+
+    <button id="btn-cast-fish" class="pointer-events-auto animate-float bg-gradient-to-b from-emerald-400 via-emerald-500 to-teal-600 hover:from-emerald-500 hover:to-teal-700 active:scale-95 text-white font-black text-lg sm:text-xl px-8 py-4 rounded-3xl shadow-[0_10px_25px_rgba(16,185,129,0.45)] border-b-4 border-teal-800 flex items-center gap-3 transition cursor-pointer">
+      <span class="text-2xl">🎣</span>
+      <span id="cast-btn-label">ارمِ الصنارة واصطد سمكة!</span>
+    </button>
+    <p class="text-white/90 text-xs font-bold mt-2 drop-shadow bg-slate-900/40 px-3 py-1 rounded-full">
+      اسحب الشاشة لتدوير الكاميرا • اضغط على زر الصيد أو على السمكة في الماء
+    </p>
+  </div>
+
+  <!-- ================= نافذة سؤال الكلمة الواحدة (السمكة العادية 20$) ================= -->
+  <div id="word-modal" class="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel modal-pop w-full max-w-lg rounded-3xl p-5 sm:p-7 relative overflow-hidden">
+      <!-- شريط علوي -->
+      <div class="flex items-center justify-between mb-4">
+        <span class="bg-sky-100 text-sky-800 font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-full border border-sky-200">
+          🐟 سمكة عادية • الجائزة: <span id="word-reward-label" class="text-emerald-600 font-black">20$</span>
+        </span>
+        <button id="btn-close-word" class="w-9 h-9 rounded-full bg-slate-200/80 hover:bg-rose-100 hover:text-rose-600 text-slate-600 font-bold flex items-center justify-center transition cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <!-- السؤال -->
+      <div class="text-center mb-5">
+        <p class="text-slate-500 font-bold text-sm mb-1">ما معنى هذه الكلمة من الدرس باللغة الإنجليزية؟</p>
+        <div class="bg-gradient-to-br from-sky-50 to-indigo-50 border-2 border-sky-200 rounded-2xl py-4 px-5 my-2 shadow-inner">
+          <h2 id="target-arabic-word" class="text-3xl sm:text-4xl font-black text-slate-800 mb-1">خَضْرَاء</h2>
+          <p id="target-word-context" class="text-xs sm:text-sm text-slate-500 font-semibold">"يعيش فارس في مدينة ساحلية <span class="text-sky-700 font-bold underline">خضراء</span>"</p>
+        </div>
+      </div>
+
+      <!-- الخيارات الأربعة -->
+      <div id="word-options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <!-- يتم توليد الأزرار ديناميكياً -->
+      </div>
+
+      <!-- رسالة التغذية الراجعة -->
+      <div id="word-feedback" class="mt-4 text-center font-extrabold text-sm min-h-[24px]"></div>
+    </div>
+  </div>
+
+  <!-- ================= نافذة السمكة العملاقة (تكوين جملة كاملة 50$) ================= -->
+  <div id="sentence-modal" class="fixed inset-0 z-30 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel modal-pop w-full max-w-2xl rounded-3xl p-5 sm:p-7 border-4 border-amber-400 relative max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <span class="bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 font-black text-xs sm:text-sm px-3.5 py-1.5 rounded-full shadow">
+          👑 تحدي السمكة العملاقة • الجائزة: <span id="boss-reward-label">50$</span>
+        </span>
+        <button id="btn-close-sentence" class="w-9 h-9 rounded-full bg-slate-200/80 hover:bg-rose-100 hover:text-rose-600 text-slate-600 font-bold flex items-center justify-center transition cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <div class="text-center mb-4">
+        <p class="text-slate-600 font-bold text-xs sm:text-sm">رتّب الكلمات الإنجليزية لتكوين الترجمة الصحيحة لهذه الجملة:</p>
+        <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-3.5 mt-2">
+          <h3 id="target-arabic-sentence" class="text-xl sm:text-2xl font-black text-slate-800 leading-relaxed">
+            يَعِيشُ فَارِسٌ فِي مَدِينَةٍ سَاحِلِيَّةٍ خَضْرَاءَ
+          </h3>
+        </div>
+      </div>
+
+      <!-- منطقة بناء الجملة -->
+      <div class="mb-3">
+        <div class="flex items-center justify-between text-xs font-bold text-slate-500 mb-1.5">
+          <span>جملتك الإنجليزية (اضغط على الكلمة لإزالتها):</span>
+          <button id="btn-sentence-hint" class="text-amber-700 hover:text-amber-900 bg-amber-100 px-2.5 py-1 rounded-lg font-extrabold cursor-pointer transition">
+            💡 تلميح (أضف الكلمة التالية)
+          </button>
+        </div>
+        <div id="sentence-dropzone" class="en-text min-h-[64px] bg-white border-2 border-dashed border-sky-400 rounded-2xl p-3 flex flex-wrap items-center gap-2 shadow-inner">
+          <span class="text-slate-400 text-sm font-sans">اضغط على الكلمات بالأسفل لتكوين الجملة هنا...</span>
+        </div>
+      </div>
+
+      <!-- بنك الكلمات المبعثرة -->
+      <div class="mb-4">
+        <div class="text-xs font-bold text-slate-500 mb-1.5">الكلمات المتاحة:</div>
+        <div id="sentence-word-bank" class="en-text bg-slate-100/90 rounded-2xl p-3 flex flex-wrap items-center justify-center gap-2 border border-slate-200">
+          <!-- أزرار الكلمات -->
+        </div>
+      </div>
+
+      <div id="sentence-feedback" class="text-center font-extrabold text-sm mb-3 min-h-[22px]"></div>
+
+      <!-- أزرار التحكم بالجملة -->
+      <div class="flex items-center gap-3">
+        <button id="btn-clear-sentence" class="px-4 py-3 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold text-sm transition cursor-pointer">
+          🔄 مسح
+        </button>
+        <button id="btn-check-sentence" class="flex-1 py-3.5 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-slate-950 font-black text-base sm:text-lg shadow-lg border-b-4 border-orange-700 transition cursor-pointer">
+          ✅ تحقق واصطد السمكة العملاقة!
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= متجر الصنارات ================= -->
+  <div id="shop-modal" class="fixed inset-0 z-30 bg-slate-950/65 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel modal-pop w-full max-w-2xl rounded-3xl p-5 sm:p-7 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3 mb-4">
+        <div class="flex items-center gap-2.5">
+          <span class="text-3xl">🎣</span>
+          <div>
+            <h2 class="text-xl sm:text-2xl font-black text-slate-800">متجر الصنارات</h2>
+            <p class="text-xs font-bold text-slate-500">اشترِ صنارات أقوى لزيادة أرباحك وسرعة الصيد!</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="bg-amber-100 border border-amber-300 px-3 py-1.5 rounded-xl font-black text-amber-700 text-sm">
+            🐷 <span id="shop-balance">0</span>$
+          </div>
+          <button id="btn-close-shop" class="w-9 h-9 rounded-full bg-slate-200 hover:bg-rose-100 hover:text-rose-600 text-slate-600 font-bold flex items-center justify-center transition cursor-pointer">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <div id="rods-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <!-- بطاقات الصنارات -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= نافذة نص الدرس المرجعي ================= -->
+  <div id="passage-modal" class="fixed inset-0 z-30 bg-slate-950/65 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel modal-pop w-full max-w-xl rounded-3xl p-5 sm:p-7">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3 mb-4">
+        <h2 class="text-xl font-black text-sky-800 flex items-center gap-2">
+          <span>📖</span>
+          <span>السفر والثقب الأسود</span>
+        </h2>
+        <button id="btn-close-passage" class="w-9 h-9 rounded-full bg-slate-200 hover:bg-rose-100 hover:text-rose-600 text-slate-600 font-bold flex items-center justify-center transition cursor-pointer">
+          ✕
+        </button>
+      </div>
+      <div class="space-y-3 text-slate-800 text-base sm:text-lg leading-loose font-semibold bg-white/80 p-4 rounded-2xl border border-sky-100">
+        <p>
+          يَعِيشُ فَارِسٌ فِي مَدِينَةٍ سَاحِلِيَّةٍ خَضْرَاءَ تُطِلُّ عَلَى البَحْرِ الأَبْيَضِ المُتَوَسِّطِ تُشْبِهُ البُسْتَانَ الكَبِيرَ، وَهُوَ الأَخُ الأَصْغَرُ مِنْ بَيْنِ ثَلَاثَةِ إِخْوَةٍ، كَانَ مُرْتَبِطًا ارْتِبَاطًا شَدِيدًا بِأُمِّهِ وَأَبِيهِ، حَيْثُ أَصْبَحَ وَحِيدًا فِي البَيْتِ بَعْدَمَا سَافَرَ أَخُوهُ الأَكْبَرُ إِلَى العَمَلِ وَأُخْتُهُ إِلَى الدِّرَاسَةِ.
+        </p>
+        <p>
+          كَانَ فَارِسٌ يَرْفُضُ المُشَارَكَةَ فِي أَيِّ رِحْلَةٍ مَدْرَسِيَّةٍ؛ مُبَرِّرًا ذَلِكَ بِأَنَّهُ لَا يُحِبُّ أَنْ يَتْرُكَ وَالِدَيْهِ بِمُفْرَدِهِمَا، كَمَا أَنَّهُ لَا تُوجَدُ مَدِينَةٌ بِجَمَالِ مَدِينَتِهِ، لَكِنْ -فِي الحَقِيقَةِ- أَصْبَحَ لَدَى فَارِسٍ مُنْذُ الصِّغَرِ خَوْفٌ مَرَضِيٌّ (فُوبْيَا) مِنَ السَّفَرِ.
+        </p>
+      </div>
+      <div class="mt-4 text-center">
+        <button id="btn-close-passage-2" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-6 py-2.5 rounded-xl cursor-pointer transition">
+          فهمت، لنعد للصيد! 🎣
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. بيانات المنهج (الكلمات والجمل المستخرجة بدقة من صورة الدرس)
+     * ============================================================================
+     */
+    const VOCAB_QUESTIONS = [
+      {
+        ar: "خَضْرَاء",
+        context: "يعيش فارس في مدينة ساحلية خضراء",
+        correct: "green",
+        options: ["green", "blue", "red", "yellow"]
+      },
+      {
+        ar: "مَدِينَة",
+        context: "يعيش فارس في مدينة ساحلية",
+        correct: "city",
+        options: ["city", "village", "desert", "forest"]
+      },
+      {
+        ar: "سَاحِلِيَّة",
+        context: "مدينة ساحلية تطل على البحر",
+        correct: "coastal",
+        options: ["coastal", "mountain", "snowy", "underground"]
+      },
+      {
+        ar: "البَحْر",
+        context: "تطل على البحر الأبيض المتوسط",
+        correct: "the sea",
+        options: ["the sea", "the sky", "the river", "the road"]
+      },
+      {
+        ar: "البُسْتَان",
+        context: "تشبه البستان الكبير",
+        correct: "the orchard",
+        options: ["the orchard", "the factory", "the station", "the bridge"]
+      },
+      {
+        ar: "الكَبِير",
+        context: "تشبه البستان الكبير",
+        correct: "big",
+        options: ["big", "tiny", "narrow", "short"]
+      },
+      {
+        ar: "الأَصْغَر",
+        context: "وهو الأخ الأصغر من بين ثلاثة إخوة",
+        correct: "the youngest",
+        options: ["the youngest", "the oldest", "the tallest", "the fastest"]
+      },
+      {
+        ar: "إِخْوَة",
+        context: "من بين ثلاثة إخوة",
+        correct: "siblings",
+        options: ["siblings", "neighbors", "teachers", "strangers"]
+      },
+      {
+        ar: "وَحِيدًا",
+        context: "حيث أصبح وحيداً في البيت",
+        correct: "alone",
+        options: ["alone", "crowded", "noisy", "angry"]
+      },
+      {
+        ar: "البَيْت",
+        context: "أصبح وحيداً في البيت",
+        correct: "the house",
+        options: ["the house", "the airport", "the ship", "the market"]
+      },
+      {
+        ar: "سَافَرَ",
+        context: "بعدما سافر أخوه الأكبر إلى العمل",
+        correct: "traveled",
+        options: ["traveled", "slept", "cooked", "painted"]
+      },
+      {
+        ar: "العَمَل",
+        context: "سافر أخوه الأكبر إلى العمل",
+        correct: "work",
+        options: ["work", "play", "sleep", "rest"]
+      },
+      {
+        ar: "الدِّرَاسَة",
+        context: "وأخته إلى الدراسة",
+        correct: "study",
+        options: ["study", "swimming", "cooking", "shopping"]
+      },
+      {
+        ar: "يَرْفُضُ",
+        context: "كان فارس يرفض المشاركة في أي رحلة",
+        correct: "refuses",
+        options: ["refuses", "accepts", "enjoys", "forgets"]
+      },
+      {
+        ar: "رِحْلَة",
+        context: "المشاركة في أي رحلة مدرسية",
+        correct: "trip",
+        options: ["trip", "book", "meal", "song"]
+      },
+      {
+        ar: "مَدْرَسِيَّة",
+        context: "في أي رحلة مدرسية",
+        correct: "school",
+        options: ["school", "hospital", "space", "winter"]
+      },
+      {
+        ar: "وَالِدَيْهِ",
+        context: "لا يحب أن يترك والديه بمفردهما",
+        correct: "his parents",
+        options: ["his parents", "his friends", "his toys", "his books"]
+      },
+      {
+        ar: "بِجَمَالِ",
+        context: "لا توجد مدينة بجمال مدينته",
+        correct: "beauty",
+        options: ["beauty", "darkness", "noise", "danger"]
+      },
+      {
+        ar: "خَوْفٌ",
+        context: "أصبح لدى فارس خوف مرضي",
+        correct: "fear",
+        options: ["fear", "joy", "hunger", "luck"]
+      },
+      {
+        ar: "السَّفَر",
+        context: "خوف مرضي (فوبيا) من السفر",
+        correct: "travel",
+        options: ["travel", "reading", "drawing", "running"]
+      }
+    ];
+
+    const SENTENCE_CHALLENGES = [
+      {
+        ar: "يَعِيشُ فَارِسٌ فِي مَدِينَةٍ سَاحِلِيَّةٍ خَضْرَاءَ",
+        enWords: ["Fares", "lives", "in", "a", "green", "coastal", "city"],
+        distractors: ["blue", "desert", "car"]
+      },
+      {
+        ar: "أَصْبَحَ فَارِسٌ وَحِيدًا فِي البَيْتِ",
+        enWords: ["Fares", "became", "alone", "in", "the", "house"],
+        distractors: ["happy", "school", "sea"]
+      },
+      {
+        ar: "سَافَرَ أَخُوهُ الأَكْبَرُ إِلَى العَمَلِ",
+        enWords: ["His", "older", "brother", "traveled", "to", "work"],
+        distractors: ["sister", "green", "play"]
+      },
+      {
+        ar: "كَانَ فَارِسٌ يَرْفُضُ أَيَّ رِحْلَةٍ مَدْرَسِيَّةٍ",
+        enWords: ["Fares", "refused", "any", "school", "trip"],
+        distractors: ["loved", "orchard", "fast"]
+      },
+      {
+        ar: "لَا يُحِبُّ أَنْ يَتْرُكَ وَالِدَيْهِ بِمُفْرَدِهِمَا",
+        enWords: ["He", "does", "not", "like", "to", "leave", "his", "parents"],
+        distractors: ["friends", "red", "always"]
+      },
+      {
+        ar: "أَصْبَحَ لَدَى فَارِسٍ خَوْفٌ مِنَ السَّفَرِ",
+        enWords: ["Fares", "developed", "a", "fear", "of", "travel"],
+        distractors: ["love", "sea", "small"]
+      }
+    ];
+
+    /**
+     * ============================================================================
+     * 2. بيانات متجر الصنارات
+     * ============================================================================
+     */
+    const FISHING_RODS = [
+      {
+        id: "wood",
+        name: "الصنارة الخشبية البسيطة",
+        desc: "صنارة البداية الموثوقة لصيد الأسماك الساحلية.",
+        price: 0,
+        bonus: 0,
+        color: 0x8b5a2b,
+        accent: 0xd97706,
+        emissive: 0x000000,
+        length: 3.4,
+        badge: "🪵"
+      },
+      {
+        id: "silver",
+        name: "الصنارة الفضية السريعة",
+        desc: "خفيفة ولامعة، تمنحك +5$ إضافية على كل سمكة تصطادها!",
+        price: 60,
+        bonus: 5,
+        color: 0xe2e8f0,
+        accent: 0x38bdf8,
+        emissive: 0x0284c7,
+        length: 3.8,
+        badge: "🥈"
+      },
+      {
+        id: "golden",
+        name: "الصنارة الذهبية الاحترافية",
+        desc: "مصنوعة من الذهب الخالص، تمنحك +10$ إضافية على كل صيد!",
+        price: 140,
+        bonus: 10,
+        color: 0xfbbf24,
+        accent: 0xf59e0b,
+        emissive: 0xb45309,
+        length: 4.1,
+        badge: "👑"
+      },
+      {
+        id: "ocean",
+        name: "صنارة المحيط الأسطورية",
+        desc: "متوهجة بطاقة البحر المتوسط، تمنحك +20$ إضافية على كل سمكة!",
+        price: 250,
+        bonus: 20,
+        color: 0x2dd4bf,
+        accent: 0xa855f7,
+        emissive: 0x0d9488,
+        length: 4.4,
+        badge: "🔱"
+      }
+    ];
+
+    /**
+     * ============================================================================
+     * 3. حالة اللعبة (Game State)
+     * ============================================================================
+     */
+    const state = {
+      coins: 0,
+      fishCaught: 0,
+      ownedRods: ["wood"],
+      equippedRodId: "wood",
+      soundEnabled: true,
+      isAnimatingCast: false,
+      currentWordQuestion: null,
+      currentSentenceChallenge: null,
+      selectedSentenceTokens: [], // { text, bankIndex }
+      usedWordIndices: [],
+      usedSentenceIndices: []
+    };
+
+    function getEquippedRod() {
+      return FISHING_RODS.find(r => r.id === state.equippedRodId) || FISHING_RODS[0];
+    }
+
+    function isNextFishGiant() {
+      // كل خامس سمكة (بعد صيد 4، 9، 14... أي عندما يكون fishCaught % 5 === 4)
+      return (state.fishCaught % 5) === 4;
+    }
+
+    /**
+     * ============================================================================
+     * 4. مؤثرات صوتية مدمجة باستخدام Web Audio API (بدون روابط خارجية)
+     * ============================================================================
+     */
+    const AudioFX = {
+      ctx: null,
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) this.ctx = new AudioContext();
+        }
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume();
+        }
+      },
+      playTone(freq, type = "sine", duration = 0.2, gainVal = 0.15, delay = 0) {
+        if (!state.soundEnabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      },
+      splash() {
+        this.playTone(180, "triangle", 0.25, 0.2, 0);
+        this.playTone(110, "sine", 0.35, 0.18, 0.06);
+      },
+      coin() {
+        this.playTone(987.77, "sine", 0.14, 0.16, 0);
+        this.playTone(1318.51, "sine", 0.28, 0.18, 0.09);
+      },
+      wrong() {
+        this.playTone(210, "sawtooth", 0.22, 0.12, 0);
+        this.playTone(165, "sawtooth", 0.28, 0.12, 0.14);
+      },
+      bossFanfare() {
+        const notes = [523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((n, i) => this.playTone(n, "triangle", 0.28, 0.18, i * 0.1));
+      },
+      buy() {
+        this.playTone(587.33, "sine", 0.12, 0.15, 0);
+        this.playTone(880, "sine", 0.25, 0.18, 0.08);
+      }
+    };
+
+    /**
+     * ============================================================================
+     * 5. بناء المشهد ثلاثي الأبعاد (Three.js)
+     * ============================================================================
+     */
+    let scene, camera, renderer;
+    let waterMesh, waterGeo, initialWaterY = [];
+    let fishermanGroup, rightArmGroup, rodGroup, rodTipObj, fishingLine, bobberMesh;
+    let fishEntities = [];
+    let giantFishMesh = null;
+    let flyingCatchFish = null;
+    let particles = [];
+
+    // متغيرات التحكم بالكاميرا (Orbit)
+    let camTheta = 0.52;
+    let camPhi = 1.08;
+    let camRadius = 15.5;
+    let isDragging = false;
+    let prevPointer = { x: 0, y: 0 };
+
+    // حالة حركة الصيد
+    let castState = "idle"; // idle | casting | bobbing | reeling
+    let castTimer = 0;
+    let bobberTargetPos = new THREE.Vector3(3.2, 0.05, 1.2);
+
+    function init3DScene() {
+      const container = document.getElementById("game-canvas");
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x7dd3fc);
+      scene.fog = new THREE.FogExp2(0xbae6fd, 0.016);
+
+      camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 150);
+      updateCameraPosition();
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // الإضاءة الساحلية المشمسة
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0x38bdf8, 0.85);
+      hemiLight.position.set(0, 25, 0);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+      dirLight.position.set(-14, 22, 12);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 2;
+      dirLight.shadow.camera.far = 55;
+      const d = 16;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      // الشمس في الأفق
+      const sunMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(2.2, 24, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      sunMesh.position.set(-22, 18, -26);
+      scene.add(sunMesh);
+
+      buildCoastalEnvironment();
+      buildFishermanAndRod();
+      spawnSwimmingFishes();
+
+      // أحداث الفأرة واللمس لتدوير الكاميرا
+      const dom = renderer.domElement;
+      dom.addEventListener("mousedown", (e) => {
+        isDragging = true;
+        prevPointer = { x: e.clientX, y: e.clientY };
+      });
+      window.addEventListener("mouseup", () => { isDragging = false; });
+      window.addEventListener("mousemove", (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevPointer.x;
+        const dy = e.clientY - prevPointer.y;
+        prevPointer = { x: e.clientX, y: e.clientY };
+        camTheta -= dx * 0.0065;
+        camPhi = Math.max(0.45, Math.min(1.38, camPhi - dy * 0.005));
+        updateCameraPosition();
+      });
+
+      dom.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 1) {
+          isDragging = true;
+          prevPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }
+      }, { passive: true });
+      window.addEventListener("touchend", () => { isDragging = false; });
+      window.addEventListener("touchmove", (e) => {
+        if (!isDragging || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - prevPointer.x;
+        const dy = e.touches[0].clientY - prevPointer.y;
+        prevPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        camTheta -= dx * 0.007;
+        camPhi = Math.max(0.45, Math.min(1.38, camPhi - dy * 0.005));
+        updateCameraPosition();
+      }, { passive: true });
+
+      // النقر على سمكة داخل المشهد ثلاثي الأبعاد لبدء الصيد
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downPos = { x: 0, y: 0 };
+      dom.addEventListener("pointerdown", (e) => {
+        downPos = { x: e.clientX, y: e.clientY };
+      });
+      dom.addEventListener("pointerup", (e) => {
+        const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+        if (dist > 8) return; // كان سحباً للكاميرا
+        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const fishMeshes = fishEntities.map(f => f.mesh);
+        if (giantFishMesh) fishMeshes.push(giantFishMesh);
+        const hits = raycaster.intersectObjects(fishMeshes, true);
+        if (hits.length > 0) {
+          startFishingAttempt();
+        }
+      });
+
+      window.addEventListener("resize", onWindowResize);
+    }
+
+    function updateCameraPosition() {
+      const target = new THREE.Vector3(0.8, 1.3, 0);
+      camera.position.x = target.x + camRadius * Math.sin(camPhi) * Math.sin(camTheta);
+      camera.position.y = target.y + camRadius * Math.cos(camPhi);
+      camera.position.z = target.z + camRadius * Math.sin(camPhi) * Math.cos(camTheta);
+      camera.lookAt(target);
+    }
+
+    function onWindowResize() {
+      if (!camera || !renderer) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    /**
+     * بناء البيئة الساحلية الخضراء (البحر الأبيض المتوسط + البستان الأخضر + الرصيف الخشبي)
+     */
+    function buildCoastalEnvironment() {
+      // سطح البحر المتموج
+      waterGeo = new THREE.PlaneGeometry(90, 90, 42, 42);
+      waterGeo.rotateX(-Math.PI / 2);
+      const posAttr = waterGeo.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        initialWaterY.push(posAttr.getY(i));
+      }
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        roughness: 0.22,
+        metalness: 0.15,
+        transparent: true,
+        opacity: 0.86,
+        flatShading: true
+      });
+      waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.receiveShadow = true;
+      scene.add(waterMesh);
+
+      // قاع البحر الفيروزي لإظهار عمق جميل تحت الماء الشفاف
+      const seabed = new THREE.Mesh(
+        new THREE.PlaneGeometry(90, 90),
+        new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.9 })
+      );
+      seabed.rotation.x = -Math.PI / 2;
+      seabed.position.y = -1.6;
+      scene.add(seabed);
+
+      // الشاطئ الأخضر (المدينة الساحلية الخضراء التي تشبه البستان الكبير)
+      const islandGroup = new THREE.Group();
+      const sandBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(7.2, 8.5, 1.4, 24),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.85 })
+      );
+      sandBase.position.set(-7.5, 0.2, 0);
+      sandBase.receiveShadow = true;
+      islandGroup.add(sandBase);
+
+      const greenHill = new THREE.Mesh(
+        new THREE.CylinderGeometry(6.5, 7.1, 0.9, 24),
+        new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.8 })
+      );
+      greenHill.position.set(-7.5, 0.9, 0);
+      greenHill.receiveShadow = true;
+      islandGroup.add(greenHill);
+
+      // أشجار البستان الأخضر
+      const treePositions = [
+        [-8.5, 1.3, -3.2, 1.1],
+        [-10.2, 1.3, 0.5, 1.3],
+        [-7.8, 1.3, 3.4, 1.0],
+        [-11.0, 1.3, -2.0, 0.9],
+        [-6.2, 1.3, -4.1, 0.85]
+      ];
+      treePositions.forEach(([x, y, z, scale]) => {
+        const tree = createStylizedTree(scale);
+        tree.position.set(x, y, z);
+        islandGroup.add(tree);
+      });
+
+      // بيوت ساحلية بيضاء صغيرة في الخلفية (المدينة الساحلية)
+      const house1 = createCoastalHouse();
+      house1.position.set(-9.5, 1.35, 2.3);
+      house1.rotation.y = 0.4;
+      islandGroup.add(house1);
+
+      scene.add(islandGroup);
+
+      // الرصيف الخشبي (Pier) الذي يقف عليه فارس
+      const pierGroup = new THREE.Group();
+      const plankMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 });
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
+
+      for (let i = 0; i < 9; i++) {
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 2.3), plankMat);
+        plank.position.set(-2.5 + i * 0.62, 1.15, 0);
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        pierGroup.add(plank);
+      }
+
+      // أعمدة الرصيف في الماء
+      const postCoords = [
+        [-2.0, -0.95], [-2.0, 0.95],
+        [0.4, -0.95], [0.4, 0.95],
+        [2.4, -0.95], [2.4, 0.95]
+      ];
+      postCoords.forEach(([px, pz]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.6, 10), postMat);
+        post.position.set(px, 0.1, pz);
+        post.castShadow = true;
+        pierGroup.add(post);
+      });
+
+      // صندوق أدوات الصيد بجانب فارس على الرصيف
+      const tackleBox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.42, 0.42),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+      );
+      tackleBox.position.set(1.5, 1.44, -0.72);
+      tackleBox.castShadow = true;
+      pierGroup.add(tackleBox);
+
+      scene.add(pierGroup);
+
+      // سحب بيضاء ناعمة في السماء
+      for (let i = 0; i < 5; i++) {
+        const cloud = createCloud();
+        cloud.position.set(-15 + i * 9, 11 + (i % 2) * 2, -16 - (i % 3) * 4);
+        scene.add(cloud);
+      }
+    }
+
+    function createStylizedTree(scale = 1) {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.26, 1.4, 8),
+        new THREE.MeshStandardMaterial({ color: 0x78350f })
+      );
+      trunk.position.y = 0.7;
+      trunk.castShadow = true;
+      g.add(trunk);
+
+      const foliageMat = new THREE.MeshStandardMaterial({ color: 0x15803d, flatShading: true });
+      const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), foliageMat);
+      crown1.position.y = 1.75;
+      crown1.castShadow = true;
+      g.add(crown1);
+
+      const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 1), foliageMat);
+      crown2.position.set(0.45, 1.45, 0.25);
+      crown2.castShadow = true;
+      g.add(crown2);
+
+      g.scale.setScalar(scale);
+      return g;
+    }
+
+    function createCoastalHouse() {
+      const g = new THREE.Group();
+      const walls = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 1.2, 1.3),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+      );
+      walls.position.y = 0.6;
+      walls.castShadow = true;
+      g.add(walls);
+
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(1.2, 0.7, 4),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7 })
+      );
+      roof.position.y = 1.55;
+      roof.rotation.y = Math.PI / 4;
+      g.add(roof);
+      return g;
+    }
+
+    function createCloud() {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+      const parts = [
+        [0, 0, 0, 1.1],
+        [0.9, -0.1, 0.1, 0.85],
+        [-0.9, -0.15, -0.1, 0.8]
+      ];
+      parts.forEach(([x, y, z, r]) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 12), mat);
+        m.position.set(x, y, z);
+        g.add(m);
+      });
+      return g;
+    }
+
+    /**
+     * بناء شخصية الصياد (فارس) والصنارة ثلاثية الأبعاد القابلة للترقية
+     */
+    function buildFishermanAndRod() {
+      fishermanGroup = new THREE.Group();
+      fishermanGroup.position.set(2.15, 1.23, 0.1);
+
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfdba74 });
+      const shirtMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a });
+      const hatMat = new THREE.MeshStandardMaterial({ color: 0xfacc15 });
+
+      // الساقان
+      const legGeo = new THREE.CylinderGeometry(0.12, 0.11, 0.75, 10);
+      const leftLeg = new THREE.Mesh(legGeo, pantsMat);
+      leftLeg.position.set(0, 0.38, -0.16);
+      leftLeg.castShadow = true;
+      fishermanGroup.add(leftLeg);
+
+      const rightLeg = new THREE.Mesh(legGeo, pantsMat);
+      rightLeg.position.set(0, 0.38, 0.16);
+      rightLeg.castShadow = true;
+      fishermanGroup.add(rightLeg);
+
+      // الجذع
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.85, 12), shirtMat);
+      torso.position.set(0, 1.12, 0);
+      torso.castShadow = true;
+      fishermanGroup.add(torso);
+
+      // الرأس
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 16), skinMat);
+      head.position.set(0, 1.78, 0);
+      head.castShadow = true;
+      fishermanGroup.add(head);
+
+      // قبعة الصياد الشمسية
+      const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 16), hatMat);
+      hatBrim.position.set(0, 1.94, 0);
+      fishermanGroup.add(hatBrim);
+
+      const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.22, 16), hatMat);
+      hatTop.position.set(0, 2.05, 0);
+      fishermanGroup.add(hatTop);
+
+      // الذراع اليسرى
+      const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.65, 8), skinMat);
+      leftArm.position.set(0.1, 1.25, -0.32);
+      leftArm.rotation.z = -0.3;
+      fishermanGroup.add(leftArm);
+
+      // الذراع اليمنى + الصنارة
+      rightArmGroup = new THREE.Group();
+      rightArmGroup.position.set(0.05, 1.42, 0.3);
+
+      const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.62, 8), skinMat);
+      rightArm.position.set(0.22, -0.1, 0);
+      rightArm.rotation.z = -1.05;
+      rightArmGroup.add(rightArm);
+
+      rodGroup = new THREE.Group();
+      rodGroup.position.set(0.42, -0.2, 0);
+      rightArmGroup.add(rodGroup);
+
+      fishermanGroup.add(rightArmGroup);
+      scene.add(fishermanGroup);
+
+      // العوامة (Bobber) وخيط الصنارة
+      const bobberGroup = new THREE.Group();
+      const topHalf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 12, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0xef4444 })
+      );
+      const bottomHalf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 12, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0xffffff })
+      );
+      bobberGroup.add(topHalf, bottomHalf);
+      bobberMesh = bobberGroup;
+      bobberMesh.position.copy(bobberTargetPos);
+      scene.add(bobberMesh);
+
+      const lineGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(2.8, 2.5, 0.4),
+        bobberTargetPos
+      ]);
+      const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+      fishingLine = new THREE.Line(lineGeo, lineMat);
+      scene.add(fishingLine);
+
+      rebuild3DRod();
+    }
+
+    /**
+     * تحديث شكل ولون الصنارة ثلاثية الأبعاد عند الترقية في المتجر
+     */
+    function rebuild3DRod() {
+      if (!rodGroup) return;
+      while (rodGroup.children.length > 0) {
+        rodGroup.remove(rodGroup.children[0]);
+      }
+
+      const rodData = getEquippedRod();
+      const len = rodData.length;
+
+      // جسم الصنارة
+      const shaftGeo = new THREE.CylinderGeometry(0.022, 0.055, len, 12);
+      const shaftMat = new THREE.MeshStandardMaterial({
+        color: rodData.color,
+        emissive: rodData.emissive,
+        emissiveIntensity: rodData.emissive ? 0.35 : 0,
+        metalness: rodData.id === "wood" ? 0.1 : 0.75,
+        roughness: rodData.id === "wood" ? 0.7 : 0.25
+      });
+      const shaft = new THREE.Mesh(shaftGeo, shaftMat);
+      shaft.position.set(len * 0.35, len * 0.38, 0);
+      shaft.rotation.z = -0.72;
+      shaft.castShadow = true;
+      rodGroup.add(shaft);
+
+      // بكرة الصنارة (Reel)
+      const reel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.12, 0.14, 14),
+        new THREE.MeshStandardMaterial({ color: rodData.accent, metalness: 0.6, roughness: 0.3 })
+      );
+      reel.rotation.x = Math.PI / 2;
+      reel.position.set(0.35, 0.35, 0.08);
+      rodGroup.add(reel);
+
+      // طرف الصنارة لربط الخيط
+      rodTipObj = new THREE.Object3D();
+      rodTipObj.position.set(len * 0.68, len * 0.74, 0);
+      rodGroup.add(rodTipObj);
+    }
+
+    /**
+     * إنشاء الأسماك السابحة في البحر + السمكة العملاقة
+     */
+    function createFishMesh(colorHex, scale = 1, isGiant = false) {
+      const g = new THREE.Group();
+
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        emissive: isGiant ? 0xd97706 : 0x000000,
+        emissiveIntensity: isGiant ? 0.45 : 0,
+        metalness: isGiant ? 0.75 : 0.15,
+        roughness: isGiant ? 0.2 : 0.45
+      });
+
+      // جسم السمكة
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), bodyMat);
+      body.scale.set(1.55, 0.85, 0.55);
+      g.add(body);
+
+      // الذيل
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.42, 4), bodyMat);
+      tail.rotation.z = -Math.PI / 2;
+      tail.position.x = -0.52;
+      g.add(tail);
+
+      // زعنفة علوية
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.25, 4), bodyMat);
+      fin.position.set(-0.05, 0.28, 0);
+      g.add(fin);
+
+      // العين
+      const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a })
+      );
+      eye.position.set(0.32, 0.08, 0.14);
+      g.add(eye);
+
+      if (isGiant) {
+        // تاج ذهبي للسمكة العملاقة
+        const crown = new THREE.Mesh(
+          new THREE.ConeGeometry(0.2, 0.28, 5),
+          new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.6 })
+        );
+        crown.position.set(0.15, 0.42, 0);
+        g.add(crown);
+      }
+
+      g.scale.setScalar(scale);
+      g.userData = { tail, isGiant };
+      return g;
+    }
+
+    function spawnSwimmingFishes() {
+      const colors = [0xf97316, 0x38bdf8, 0xfacc15, 0xf43f5e, 0xa855f7, 0x34d399];
+      for (let i = 0; i < 9; i++) {
+        const color = colors[i % colors.length];
+        const scale = 0.75 + (i % 3) * 0.22;
+        const mesh = createFishMesh(color, scale, false);
+        const angle = (i / 9) * Math.PI * 2;
+        const radius = 3.2 + (i % 4) * 1.4;
+        const centerX = 4.5 + (i % 3) * 1.2;
+        const centerZ = (i - 4) * 1.1;
+
+        mesh.position.set(centerX, -0.35 - (i % 3) * 0.18, centerZ);
+        scene.add(mesh);
+
+        fishEntities.push({
+          mesh,
+          centerX,
+          centerZ,
+          radiusX: 1.5 + (i % 3) * 0.7,
+          radiusZ: 1.8 + (i % 2) * 0.9,
+          speed: 0.65 + (i % 4) * 0.22,
+          phase: angle,
+          yDepth: -0.32 - (i % 3) * 0.16
+        });
+      }
+    }
+
+    function updateGiantFishVisual() {
+      const shouldShowGiant = isNextFishGiant();
+      const banner = document.getElementById("boss-alert-banner");
+      const btnLabel = document.getElementById("cast-btn-label");
+      const castBtn = document.getElementById("btn-cast-fish");
+
+      if (shouldShowGiant) {
+        banner.classList.remove("hidden");
+        btnLabel.textContent = "👑 اصطد السمكة العملاقة (50$) الآن!";
+        castBtn.className = "pointer-events-auto animate-float bg-gradient-to-b from-amber-400 via-orange-500 to-rose-600 hover:from-amber-500 hover:to-rose-700 active:scale-95 text-white font-black text-lg sm:text-xl px-8 py-4 rounded-3xl shadow-[0_10px_28px_rgba(245,158,11,0.55)] border-b-4 border-rose-900 flex items-center gap-3 transition cursor-pointer";
+
+        if (!giantFishMesh) {
+          giantFishMesh = createFishMesh(0xfbbf24, 2.35, true);
+          giantFishMesh.position.set(5.2, -0.22, 0);
+          scene.add(giantFishMesh);
+        }
+      } else {
+        banner.classList.add("hidden");
+        btnLabel.textContent = "ارمِ الصنارة واصطد سمكة!";
+        castBtn.className = "pointer-events-auto animate-float bg-gradient-to-b from-emerald-400 via-emerald-500 to-teal-600 hover:from-emerald-500 hover:to-teal-700 active:scale-95 text-white font-black text-lg sm:text-xl px-8 py-4 rounded-3xl shadow-[0_10px_25px_rgba(16,185,129,0.45)] border-b-4 border-teal-800 flex items-center gap-3 transition cursor-pointer";
+
+        if (giantFishMesh) {
+          scene.remove(giantFishMesh);
+          giantFishMesh = null;
+        }
+      }
+    }
+
+    /**
+     * تأثير فقاعات واحتفال ثلاثي الأبعاد عند اصطياد سمكة
+     */
+    function spawnSplashParticles(pos, colorHex = 0x38bdf8, count = 18) {
+      const geo = new THREE.SphereGeometry(0.08, 6, 6);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(geo, mat);
+        p.position.copy(pos);
+        scene.add(p);
+        particles.push({
+          mesh: p,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * 3.5,
+            2.2 + Math.random() * 3.2,
+            (Math.random() - 0.5) * 3.5
+          ),
+          life: 1.0
+        });
+      }
+    }
+
+    /**
+     * حلقة التحريك الرئيسية (Animation Loop)
+     */
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      // 1. تموج مياه البحر الأبيض المتوسط
+      if (waterGeo) {
+        const pos = waterGeo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          const wave = Math.sin(x * 0.45 + elapsed * 2.1) * 0.08 + Math.cos(z * 0.4 + elapsed * 1.7) * 0.07;
+          pos.setY(i, initialWaterY[i] + wave);
+        }
+        pos.needsUpdate = true;
+      }
+
+      // 2. سباحة الأسماك العادية
+      fishEntities.forEach((f, idx) => {
+        const t = elapsed * f.speed + f.phase;
+        const nx = f.centerX + Math.cos(t) * f.radiusX;
+        const nz = f.centerZ + Math.sin(t) * f.radiusZ;
+        const dx = nx - f.mesh.position.x;
+        const dz = nz - f.mesh.position.z;
+
+        f.mesh.position.x = nx;
+        f.mesh.position.z = nz;
+        f.mesh.position.y = f.yDepth + Math.sin(elapsed * 3 + idx) * 0.06;
+        f.mesh.rotation.y = Math.atan2(-dz, dx);
+
+        if (f.mesh.userData.tail) {
+          f.mesh.userData.tail.rotation.y = Math.sin(elapsed * 12 + idx) * 0.45;
+        }
+      });
+
+      // 3. سباحة السمكة العملاقة (عند ظهورها)
+      if (giantFishMesh) {
+        const gt = elapsed * 0.85;
+        const gx = 5.4 + Math.cos(gt) * 2.1;
+        const gz = Math.sin(gt) * 2.5;
+        const dx = gx - giantFishMesh.position.x;
+        const dz = gz - giantFishMesh.position.z;
+        giantFishMesh.position.set(gx, -0.15 + Math.sin(elapsed * 3.5) * 0.1, gz);
+        giantFishMesh.rotation.y = Math.atan2(-dz, dx);
+        if (giantFishMesh.userData.tail) {
+          giantFishMesh.userData.tail.rotation.y = Math.sin(elapsed * 10) * 0.45;
+        }
+      }
+
+      // 4. حركة الصياد والعوامة والخيط
+      if (fishermanGroup && rodTipObj && bobberMesh && fishingLine) {
+        // تنفس/حركة خفيفة للصياد
+        fishermanGroup.position.y = 1.23 + Math.sin(elapsed * 2) * 0.015;
+
+        if (castState === "casting") {
+          castTimer += dt * 2.6;
+          rightArmGroup.rotation.z = Math.sin(castTimer * Math.PI) * 0.65;
+          if (castTimer >= 1) {
+            castState = "idle";
+            rightArmGroup.rotation.z = 0;
+            AudioFX.splash();
+            spawnSplashParticles(bobberMesh.position, 0xe0f2fe, 14);
+          }
+        } else if (castState === "reeling") {
+          castTimer += dt * 1.8;
+          rightArmGroup.rotation.z = -0.35;
+          if (flyingCatchFish) {
+            const p = Math.min(castTimer, 1);
+            flyingCatchFish.position.lerpVectors(bobberTargetPos, new THREE.Vector3(2.3, 2.3, 0.2), p);
+            flyingCatchFish.position.y += Math.sin(p * Math.PI) * 2.2;
+            flyingCatchFish.rotation.z += dt * 8;
+          }
+          if (castTimer >= 1) {
+            castState = "idle";
+            rightArmGroup.rotation.z = 0;
+            if (flyingCatchFish) {
+              scene.remove(flyingCatchFish);
+              flyingCatchFish = null;
+            }
+          }
+        }
+
+        // طفو العوامة على الأمواج
+        bobberMesh.position.x = bobberTargetPos.x + Math.sin(elapsed * 1.5) * 0.12;
+        bobberMesh.position.z = bobberTargetPos.z + Math.cos(elapsed * 1.3) * 0.12;
+        bobberMesh.position.y = 0.04 + Math.sin(elapsed * 3.5) * 0.05;
+
+        // تحديث خط الصنارة من طرف القصبة إلى العوامة
+        const tipWorld = new THREE.Vector3();
+        rodTipObj.getWorldPosition(tipWorld);
+        const linePositions = fishingLine.geometry.attributes.position;
+        linePositions.setXYZ(0, tipWorld.x, tipWorld.y, tipWorld.z);
+        linePositions.setXYZ(1, bobberMesh.position.x, bobberMesh.position.y + 0.1, bobberMesh.position.z);
+        linePositions.needsUpdate = true;
+      }
+
+      // 5. تحديث الجزيئات المتطايرة
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.life -= dt * 1.4;
+        pt.vel.y -= 9.8 * dt;
+        pt.mesh.position.addScaledVector(pt.vel, dt);
+        pt.mesh.scale.setScalar(Math.max(pt.life, 0.01));
+        if (pt.life <= 0) {
+          scene.remove(pt.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    /**
+     * ============================================================================
+     * 6. منطق اللعبة والأسئلة والتحديات
+     * ============================================================================
+     */
+    function showToast(text, bgClass = "bg-emerald-600 text-white") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      el.className = `${bgClass} font-extrabold px-5 py-2.5 rounded-2xl shadow-xl text-sm sm:text-base text-center floating-reward border border-white/40`;
+      el.textContent = text;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 1400);
+    }
+
+    function updateHUD() {
+      document.getElementById("coin-balance").textContent = state.coins;
+      document.getElementById("shop-balance").textContent = state.coins;
+      document.getElementById("fish-count").textContent = state.fishCaught;
+
+      const rod = getEquippedRod();
+      document.getElementById("current-rod-name").textContent = rod.name;
+      const bonusBadge = document.getElementById("current-rod-bonus");
+      if (rod.bonus > 0) {
+        bonusBadge.textContent = `+${rod.bonus}$ إضافي`;
+        bonusBadge.classList.remove("hidden");
+      } else {
+        bonusBadge.classList.add("hidden");
+      }
+
+      // تحديث شريط التقدم نحو السمكة العملاقة (كل 5 سمكات: 4 عادية ثم 1 عملاقة)
+      const mod = state.fishCaught % 5;
+      const progressBar = document.getElementById("boss-progress-bar");
+      const progressLabel = document.getElementById("boss-progress-label");
+      const statusText = document.getElementById("boss-status-text");
+
+      if (mod === 4) {
+        progressBar.style.width = "100%";
+        progressLabel.textContent = "جاهزة الآن! 👑";
+        statusText.textContent = "السمكة العملاقة ظهرت (50$)!";
+      } else {
+        const pct = (mod / 4) * 100;
+        progressBar.style.width = `${pct}%`;
+        progressLabel.textContent = `${mod} / 4 سمكات`;
+        const remaining = 4 - mod;
+        statusText.textContent = `باقي ${remaining} ${remaining === 1 ? "سمكة" : "سمكات"} للسمكة العملاقة (50$)`;
+      }
+
+      updateGiantFishVisual();
+    }
+
+    function startFishingAttempt() {
+      AudioFX.init();
+      // رمي العوامة في الماء
+      bobberTargetPos.set(3.4 + Math.random() * 2.2, 0.05, (Math.random() - 0.5) * 2.6);
+      castState = "casting";
+      castTimer = 0;
+
+      setTimeout(() => {
+        if (isNextFishGiant()) {
+          openSentenceBossModal();
+        } else {
+          openWordQuizModal();
+        }
+      }, 380);
+    }
+
+    /**
+     * اختيار سؤال كلمة عشوائي بدون تكرار سريع
+     */
+    function pickNextWordQuestion() {
+      if (state.usedWordIndices.length >= VOCAB_QUESTIONS.length) {
+        state.usedWordIndices = [];
+      }
+      let idx;
+      do {
+        idx = Math.floor(Math.random() * VOCAB_QUESTIONS.length);
+      } while (state.usedWordIndices.includes(idx));
+      state.usedWordIndices.push(idx);
+      return VOCAB_QUESTIONS[idx];
+    }
+
+    function openWordQuizModal() {
+      const q = pickNextWordQuestion();
+      state.currentWordQuestion = q;
+
+      const rod = getEquippedRod();
+      const totalReward = 20 + rod.bonus;
+      document.getElementById("word-reward-label").textContent = `${totalReward}$`;
+      document.getElementById("target-arabic-word").textContent = q.ar;
+      document.getElementById("target-word-context").textContent = `"${q.context}"`;
+      document.getElementById("word-feedback").textContent = "";
+
+      // خلط الخيارات
+      const shuffled = [...q.options].sort(() => Math.random() - 0.5);
+      const grid = document.getElementById("word-options-grid");
+      grid.innerHTML = "";
+
+      shuffled.forEach(opt => {
+        const btn = document.createElement("button");
+        btn.className = "en-text bg-white hover:bg-sky-50 active:scale-95 border-2 border-slate-200 hover:border-sky-400 text-slate-800 font-bold text-lg py-3.5 px-4 rounded-2xl shadow-sm transition cursor-pointer";
+        btn.textContent = opt;
+        btn.onclick = () => handleWordAnswer(opt, btn);
+        grid.appendChild(btn);
+      });
+
+      const modal = document.getElementById("word-modal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function handleWordAnswer(selected, btnEl) {
+      const q = state.currentWordQuestion;
+      const feedback = document.getElementById("word-feedback");
+      const allBtns = document.querySelectorAll("#word-options-grid button");
+
+      if (selected === q.correct) {
+        allBtns.forEach(b => b.disabled = true);
+        btnEl.className = "en-text bg-emerald-500 border-2 border-emerald-600 text-white font-black text-lg py-3.5 px-4 rounded-2xl shadow-md scale-105 transition";
+        feedback.className = "mt-4 text-center font-extrabold text-base text-emerald-600";
+        feedback.textContent = "🎉 أحسنت! إجابة صحيحة، جاري سحب السمكة!";
+
+        AudioFX.coin();
+
+        setTimeout(() => {
+          closeModal("word-modal");
+          completeCatch(20, false);
+        }, 650);
+      } else {
+        AudioFX.wrong();
+        btnEl.disabled = true;
+        btnEl.className = "en-text bg-rose-100 border-2 border-rose-400 text-rose-700 font-bold text-lg py-3.5 px-4 rounded-2xl opacity-75";
+        feedback.className = "mt-4 text-center font-extrabold text-sm text-rose-600";
+        feedback.textContent = "❌ ليست هذه الكلمة، حاول اختيار المعنى الصحيح!";
+      }
+    }
+
+    /**
+     * تحدي السمكة العملاقة (50$) - تكوين الجملة الإنجليزية الكاملة
+     */
+    function pickNextSentenceChallenge() {
+      if (state.usedSentenceIndices.length >= SENTENCE_CHALLENGES.length) {
+        state.usedSentenceIndices = [];
+      }
+      let idx;
+      do {
+        idx = Math.floor(Math.random() * SENTENCE_CHALLENGES.length);
+      } while (state.usedSentenceIndices.includes(idx));
+      state.usedSentenceIndices.push(idx);
+      return SENTENCE_CHALLENGES[idx];
+    }
+
+    function openSentenceBossModal() {
+      const challenge = pickNextSentenceChallenge();
+      state.currentSentenceChallenge = challenge;
+      state.selectedSentenceTokens = [];
+
+      const rod = getEquippedRod();
+      const totalReward = 50 + rod.bonus;
+      document.getElementById("boss-reward-label").textContent = `${totalReward}$`;
+      document.getElementById("target-arabic-sentence").textContent = challenge.ar;
+      document.getElementById("sentence-feedback").textContent = "";
+
+      // دمج كلمات الجملة مع بعض الكلمات المشتتة وخلطها
+      const pool = [...challenge.enWords, ...challenge.distractors]
+        .map((word, i) => ({ word, id: i }))
+        .sort(() => Math.random() - 0.5);
+
+      state.sentencePool = pool;
+      renderSentenceBuilder();
+
+      const modal = document.getElementById("sentence-modal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function renderSentenceBuilder() {
+      const dropzone = document.getElementById("sentence-dropzone");
+      const bank = document.getElementById("sentence-word-bank");
+
+      // عرض الكلمات المختارة
+      dropzone.innerHTML = "";
+      if (state.selectedSentenceTokens.length === 0) {
+        dropzone.innerHTML = `<span class="text-slate-400 text-sm font-sans">اضغط على الكلمات بالأسفل لتكوين الجملة هنا...</span>`;
+      } else {
+        state.selectedSentenceTokens.forEach((token, idx) => {
+          const chip = document.createElement("button");
+          chip.className = "en-text bg-sky-600 hover:bg-rose-500 text-white font-bold text-sm sm:text-base px-3.5 py-2 rounded-xl shadow transition cursor-pointer";
+          chip.textContent = token.word;
+          chip.title = "اضغط لإزالة الكلمة";
+          chip.onclick = () => {
+            state.selectedSentenceTokens.splice(idx, 1);
+            renderSentenceBuilder();
+          };
+          dropzone.appendChild(chip);
+        });
+      }
+
+      // عرض بنك الكلمات المتاحة
+      bank.innerHTML = "";
+      state.sentencePool.forEach((item) => {
+        const isUsed = state.selectedSentenceTokens.some(t => t.id === item.id);
+        const btn = document.createElement("button");
+        btn.disabled = isUsed;
+        btn.className = isUsed
+          ? "en-text bg-slate-200 text-slate-400 font-bold text-sm sm:text-base px-3.5 py-2 rounded-xl opacity-45 cursor-not-allowed"
+          : "en-text bg-white hover:bg-amber-100 active:scale-95 border-2 border-slate-300 hover:border-amber-400 text-slate-800 font-bold text-sm sm:text-base px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer";
+        btn.textContent = item.word;
+        btn.onclick = () => {
+          state.selectedSentenceTokens.push(item);
+          document.getElementById("sentence-feedback").textContent = "";
+          renderSentenceBuilder();
+        };
+        bank.appendChild(btn);
+      });
+    }
+
+    function useSentenceHint() {
+      const challenge = state.currentSentenceChallenge;
+      if (!challenge) return;
+      const targetWords = challenge.enWords;
+
+      // إبقاء البادئة الصحيحة فقط ثم إضافة الكلمة الصحيحة التالية
+      const validPrefix = [];
+      for (let i = 0; i < state.selectedSentenceTokens.length; i++) {
+        if (state.selectedSentenceTokens[i].word === targetWords[i]) {
+          validPrefix.push(state.selectedSentenceTokens[i]);
+        } else {
+          break;
+        }
+      }
+
+      if (validPrefix.length < targetWords.length) {
+        const nextExpectedWord = targetWords[validPrefix.length];
+        const matchingPoolItem = state.sentencePool.find(
+          p => p.word === nextExpectedWord && !validPrefix.some(v => v.id === p.id)
+        );
+        if (matchingPoolItem) {
+          validPrefix.push(matchingPoolItem);
+          state.selectedSentenceTokens = validPrefix;
+          AudioFX.playTone(660, "sine", 0.12, 0.12);
+          renderSentenceBuilder();
+        }
+      }
+    }
+
+    function checkSentenceAnswer() {
+      const challenge = state.currentSentenceChallenge;
+      const feedback = document.getElementById("sentence-feedback");
+      const userSentence = state.selectedSentenceTokens.map(t => t.word).join(" ");
+      const correctSentence = challenge.enWords.join(" ");
+
+      if (userSentence === correctSentence) {
+        feedback.className = "text-center font-black text-base text-emerald-600 mb-3";
+        feedback.textContent = "👑 مذهل! كوّنت الجملة الصحيحة واصطدت السمكة العملاقة!";
+        AudioFX.bossFanfare();
+
+        setTimeout(() => {
+          closeModal("sentence-modal");
+          completeCatch(50, true);
+        }, 750);
+      } else {
+        AudioFX.wrong();
+        feedback.className = "text-center font-extrabold text-sm text-rose-600 mb-3";
+        feedback.textContent = "❌ ترتيب الجملة غير مكتمل أو غير صحيح بعد، راجع الكلمات أو استخدم التلميح!";
+      }
+    }
+
+    /**
+     * تنفيذ سحب السمكة في المشهد ثلاثي الأبعاد وإضافة النقود للحصالة
+     */
+    function completeCatch(baseReward, isGiant) {
+      const rod = getEquippedRod();
+      const earned = baseReward + rod.bonus;
+
+      state.coins += earned;
+      state.fishCaught += 1;
+
+      // تحريك السمكة المصطادة في الهواء نحو الصياد
+      castState = "reeling";
+      castTimer = 0;
+
+      if (flyingCatchFish) scene.remove(flyingCatchFish);
+      flyingCatchFish = createFishMesh(
+        isGiant ? 0xfbbf24 : 0xf97316,
+        isGiant ? 2.1 : 1.15,
+        isGiant
+      );
+      flyingCatchFish.position.copy(bobberTargetPos);
+      scene.add(flyingCatchFish);
+
+      spawnSplashParticles(bobberTargetPos, isGiant ? 0xfbbf24 : 0x38bdf8, isGiant ? 32 : 18);
+
+      // نبضة للحصالة وإشعار الربح
+      const piggyCard = document.getElementById("piggy-card");
+      piggyCard.classList.add("scale-110", "ring-4", "ring-amber-400");
+      setTimeout(() => piggyCard.classList.remove("scale-110", "ring-4", "ring-amber-400"), 450);
+
+      showToast(
+        isGiant
+          ? `👑 سمكة عملاقة! +${earned}$ أُضيفت إلى الحصالة!`
+          : `🐟 صيد رائع! +${earned}$ أُضيفت إلى الحصالة!`,
+        isGiant ? "bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950" : "bg-emerald-600 text-white"
+      );
+
+      updateHUD();
+    }
+
+    /**
+     * ============================================================================
+     * 7. متجر الصنارات (تحديث الشراء والتجهيز في 3D)
+     * ============================================================================
+     */
+    function renderShop() {
+      const grid = document.getElementById("rods-grid");
+      grid.innerHTML = "";
+
+      FISHING_RODS.forEach(rod => {
+        const isOwned = state.ownedRods.includes(rod.id);
+        const isEquipped = state.equippedRodId === rod.id;
+        const canAfford = state.coins >= rod.price;
+
+        const card = document.createElement("div");
+        card.className = `rounded-2xl p-4 border-2 transition flex flex-col justify-between ${
+          isEquipped
+            ? "bg-amber-50/95 border-amber-400 shadow-md"
+            : "bg-white/90 border-slate-200"
+        }`;
+
+        let btnHtml = "";
+        if (isEquipped) {
+          btnHtml = `<button disabled class="w-full py-2.5 rounded-xl bg-emerald-100 text-emerald-800 font-black text-sm border border-emerald-300">✅ مُجهّزة حالياً</button>`;
+        } else if (isOwned) {
+          btnHtml = `<button data-action="equip" data-id="${rod.id}" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm transition cursor-pointer">تجهيز الصنارة</button>`;
+        } else if (canAfford) {
+          btnHtml = `<button data-action="buy" data-id="${rod.id}" class="w-full py-2.5 rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-slate-950 font-black text-sm shadow border-b-2 border-amber-700 transition cursor-pointer">شراء بـ ${rod.price}$ 🐷</button>`;
+        } else {
+          btnHtml = `<button disabled class="w-full py-2.5 rounded-xl bg-slate-200 text-slate-500 font-bold text-sm cursor-not-allowed">تحتاج ${rod.price}$ (ينقصك ${rod.price - state.coins}$)</button>`;
+        }
+
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-3xl">${rod.badge}</span>
+              <span class="text-xs font-black px-2.5 py-1 rounded-full ${rod.bonus > 0 ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"}">
+                ${rod.bonus > 0 ? `+${rod.bonus}$ لكل سمكة` : "صنارة أساسية"}
+              </span>
+            </div>
+            <h3 class="font-black text-base text-slate-800 mb-1">${rod.name}</h3>
+            <p class="text-xs text-slate-500 font-semibold mb-4 leading-relaxed">${rod.desc}</p>
+          </div>
+          <div>${btnHtml}</div>
+        `;
+
+        grid.appendChild(card);
+      });
+
+      grid.querySelectorAll("button[data-action]").forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute("data-id");
+          const action = btn.getAttribute("data-action");
+          const rod = FISHING_RODS.find(r => r.id === id);
+          if (!rod) return;
+
+          if (action === "buy" && state.coins >= rod.price) {
+            state.coins -= rod.price;
+            state.ownedRods.push(rod.id);
+            state.equippedRodId = rod.id;
+            AudioFX.buy();
+            rebuild3DRod();
+            spawnSplashParticles(new THREE.Vector3(2.5, 2.3, 0.3), 0xfbbf24, 24);
+            showToast(`🎉 مبروك! اشتريت وجهّزت ${rod.name}!`, "bg-amber-500 text-slate-950");
+          } else if (action === "equip") {
+            state.equippedRodId = rod.id;
+            AudioFX.playTone(520, "sine", 0.12, 0.12);
+            rebuild3DRod();
+          }
+          updateHUD();
+          renderShop();
+        };
+      });
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove("hidden");
+      el.classList.add("flex");
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add("hidden");
+      el.classList.remove("flex");
+    }
+
+    /**
+     * ============================================================================
+     * 8. تهيئة الأحداث عند تحميل الصفحة
+     * ============================================================================
+     */
+    window.onload = function () {
+      init3DScene();
+      updateHUD();
+      animate();
+
+      // أزرار الواجهة الرئيسية
+      document.getElementById("btn-cast-fish").onclick = startFishingAttempt;
+
+      document.getElementById("btn-open-shop").onclick = () => {
+        renderShop();
+        openModal("shop-modal");
+      };
+      document.getElementById("btn-close-shop").onclick = () => closeModal("shop-modal");
+
+      document.getElementById("btn-open-passage").onclick = () => openModal("passage-modal");
+      document.getElementById("btn-close-passage").onclick = () => closeModal("passage-modal");
+      document.getElementById("btn-close-passage-2").onclick = () => closeModal("passage-modal");
+
+      document.getElementById("btn-close-word").onclick = () => closeModal("word-modal");
+      document.getElementById("btn-close-sentence").onclick = () => closeModal("sentence-modal");
+
+      document.getElementById("btn-clear-sentence").onclick = () => {
+        state.selectedSentenceTokens = [];
+        document.getElementById("sentence-feedback").textContent = "";
+        renderSentenceBuilder();
+      };
+      document.getElementById("btn-sentence-hint").onclick = useSentenceHint;
+      document.getElementById("btn-check-sentence").onclick = checkSentenceAnswer;
+
+      document.getElementById("btn-toggle-sound").onclick = (e) => {
+        state.soundEnabled = !state.soundEnabled;
+        e.currentTarget.textContent = state.soundEnabled ? "🔊" : "🔇";
+      };
+    };
+  </script>
+</body>
+</html>
